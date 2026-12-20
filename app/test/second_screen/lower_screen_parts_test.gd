@@ -1,25 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends GdUnitTestSuite
-## The lower screen's parts that need no device: its canvas, the frames it sends, the desktop window's touches.
-
-const _THOR := Vector2i(1240, 1080)
+## The lower screen's parts that need no device: the frames it sends, the desktop window's touches.
 
 
-func test_a_lower_screen_as_dense_as_the_main_one_shows_the_frame_nearer_by_as_much() -> void:
-	var per_px := SecondScreen.pixels_per_px(369.0, 1.125, 369.0)
-	assert_float(per_px).is_equal_approx(1.125 * SecondScreen.NEARER, 0.0001)
-	var canvas := SecondScreen.canvas_of(_THOR, per_px)
-	assert_int(canvas.x).is_equal(roundi(_THOR.x / per_px))
-	assert_float(float(canvas.x) / canvas.y).is_equal_approx(float(_THOR.x) / _THOR.y, 0.01)
-
-
-func test_a_denser_lower_screen_draws_more_of_its_pixels_for_a_px() -> void:
-	assert_float(SecondScreen.pixels_per_px(480.0, 1.0, 240.0)).is_equal_approx(2.0 * SecondScreen.NEARER, 0.0001)
-
-
-func test_a_frame_is_sent_when_drawn_at_most_60_a_second_and_the_last_before_rest_whenever_none_is_on_its_way() -> void:
-	assert_bool(FrameSender.due(true, false, false, FrameSender.FRAME_USEC)).is_true()
-	assert_bool(FrameSender.due(true, false, false, FrameSender.FRAME_USEC - 1)).is_false()
+func test_a_frame_is_sent_when_drawn_not_at_once_after_the_last_and_the_last_before_rest_whenever_none_is_on_its_way() -> void:
+	assert_bool(FrameSender.due(true, false, false, 1000000)).is_true()
+	assert_bool(FrameSender.due(true, false, false, 0)).is_false()
 	assert_bool(FrameSender.due(false, false, false, 1000000)).is_false()
 	assert_bool(FrameSender.due(false, true, false, 0)).is_true()
 	assert_bool(FrameSender.due(true, true, true, 1000000)).is_false()

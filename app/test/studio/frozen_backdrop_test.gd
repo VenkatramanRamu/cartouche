@@ -24,5 +24,22 @@ func test_a_frozen_backdrop_never_moves_and_hides_no_other() -> void:
 	add_child(front)
 	front.add_child(frozen)
 	await await_idle_frame()
-	assert_bool(frozen.is_processing()).is_false()
-	assert_bool(shown.is_processing()).is_true()
+	var frozen_at := _veil_time(frozen)
+	var shown_at := _veil_time(shown)
+	for frame in 5:
+		await await_idle_frame()
+	assert_float(_veil_time(frozen)).is_equal(frozen_at)
+	assert_float(_veil_time(shown)).is_greater(shown_at)
+
+
+## The time of the veil [param backdrop] draws over its wall, as its shader is given it; 0 before it is first given.
+func _veil_time(backdrop: Cyclorama) -> float:
+	for rect: ColorRect in backdrop.find_children("*", "ColorRect", true, false):
+		var drawn := rect.material as ShaderMaterial
+		if drawn and drawn.shader.resource_path.ends_with("pixel_veil.gdshader"):
+			var given: Variant = drawn.get_shader_parameter(&"t")
+			if given == null:
+				return 0.0
+			var time: float = given
+			return time
+	return NAN

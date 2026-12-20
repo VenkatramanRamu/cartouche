@@ -114,11 +114,10 @@ func test_the_lower_screen_rests_with_the_app_and_wakes_with_it() -> void:
 	SecondScreen.pace = 0.0
 	assert_int(view.render_target_update_mode).is_equal(SubViewport.UPDATE_ONCE)
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	# Resting, it is drawn again now and then.
-	SecondScreen._process(0.5)
+	# Resting, it is drawn again now and then: not at the next frame, but a while later.
+	await await_idle_frame()
 	assert_int(view.render_target_update_mode).is_equal(SubViewport.UPDATE_DISABLED)
-	SecondScreen._process(0.6)
-	assert_int(view.render_target_update_mode).is_equal(SubViewport.UPDATE_ONCE)
+	await Fixtures.wait(self, func() -> bool: return view.render_target_update_mode == SubViewport.UPDATE_ONCE)
 	SecondScreen.pace = 1.0
 	assert_int(view.render_target_update_mode).is_equal(SubViewport.UPDATE_ALWAYS)
 
