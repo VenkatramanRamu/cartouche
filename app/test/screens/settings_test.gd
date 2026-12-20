@@ -193,6 +193,15 @@ func test_the_lower_screen_switched_off_once_saved_puts_everything_back_on_the_m
 	assert_object(carousel._row.get_viewport()).is_same(carousel.get_viewport())
 
 
+func test_the_lower_screen_stored_off_is_not_used_from_the_start() -> void:
+	var device := Fixtures.past_first_launch(self, {"ps2": 3})
+	device.lower_screen = false
+	SecondScreen.open(false)
+	var carousel := await Fixtures.shown(self, device)
+	assert_bool(SecondScreen.is_shown()).is_false()
+	assert_object(carousel._row.get_viewport()).is_same(carousel.get_viewport())
+
+
 func test_with_a_lower_screen_the_console_s_pose_over_the_games_is_offered_and_kept_once_saved() -> void:
 	var device := Fixtures.past_first_launch(self, {"ps2": 3})
 	SecondScreen.open(false)

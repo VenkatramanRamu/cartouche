@@ -125,7 +125,8 @@ public value class ScreenScraperSystem(public val id: Int)
  * the system ScreenScraper's textures of its games are asked under, when it has a texture table,
  * and what Cartouche corrects in its Daijishō players ([PlayerFix]), by player id; and the [romm] slugs a RomM server
  * names it by (its platforms' `slug`, never the folder name its owner chose): several, as RomM keeps two names of one
- * console (`snes` and `sfam`) apart.
+ * console (`snes` and `sfam`) apart. A console of two screens ([twoScreens]) has its games drawn on both of a
+ * dual-screen device's.
  */
 @Serializable
 public data class PlatformProfile(
@@ -139,6 +140,7 @@ public data class PlatformProfile(
     @Serializable(with = FloorsSerializer::class)
     public val minimumBytesByExtension: Map<FileExtension, Long> = emptyMap(),
     public val romm: List<String> = emptyList(),
+    public val twoScreens: Boolean = false,
 ) {
     /**
      * The size under which an unknown file named [name] is not a game: its format's own floor when the profile gives

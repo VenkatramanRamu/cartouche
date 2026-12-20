@@ -84,17 +84,22 @@ class SecondScreenTest {
         val context = RuntimeEnvironment.getApplication()
         val lower = context.getSystemService(DisplayManager::class.java).getDisplay(ShadowDisplayManager.addDisplay("w400dp-h300dp"))
         val screen = SecondScreen(CoroutineScope(Dispatchers.Unconfined), {}, {})
-        screen.cover(context, lower, still = false, time = 1500.milliseconds)
+        screen.cover(context, lower, Cover.Black(1500.milliseconds))
         screen.isCovered shouldBe true
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1400))
         screen.isCovered shouldBe true
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
         screen.isCovered shouldBe false
-        screen.cover(context, lower, still = false, time = 1500.milliseconds)
+        screen.cover(context, lower, Cover.Black(1500.milliseconds))
         screen.leave()
         screen.isCovered shouldBe false
-        // No frame drawn yet: nothing to leave over the display.
-        screen.cover(context, lower, still = true, time = 1500.milliseconds)
+        // No frame drawn yet: black until Cartouche is back, whatever the time.
+        screen.cover(context, lower, Cover.LastFrame)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofHours(2))
+        screen.isCovered shouldBe true
+        screen.returned()
+        screen.afterFrame()
+        shadowOf(Looper.getMainLooper()).idle()
         screen.isCovered shouldBe false
     }
 
@@ -103,7 +108,7 @@ class SecondScreenTest {
         val context = RuntimeEnvironment.getApplication()
         val lower = context.getSystemService(DisplayManager::class.java).getDisplay(ShadowDisplayManager.addDisplay("w400dp-h300dp"))
         val screen = SecondScreen(CoroutineScope(Dispatchers.Unconfined), {}, {})
-        screen.cover(context, lower, still = false, time = 1.hours)
+        screen.cover(context, lower, Cover.Black(1.hours))
         // Still playing: a frame drawn meanwhile leaves it.
         screen.afterFrame()
         shadowOf(Looper.getMainLooper()).idle()
@@ -113,9 +118,9 @@ class SecondScreenTest {
         shadowOf(Looper.getMainLooper()).idle()
         screen.isCovered shouldBe false
         // A game started before the frame came has a cover of its own.
-        screen.cover(context, lower, still = false, time = 1.hours)
+        screen.cover(context, lower, Cover.Black(1.hours))
         screen.returned()
-        screen.cover(context, lower, still = false, time = 1.hours)
+        screen.cover(context, lower, Cover.Black(1.hours))
         screen.afterFrame()
         shadowOf(Looper.getMainLooper()).idle()
         screen.isCovered shouldBe true

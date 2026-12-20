@@ -102,7 +102,6 @@ import org.godotengine.godot.plugin.UsedByGodot
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import app.cartouche.core.settings.Settings as AppSettings
@@ -155,15 +154,6 @@ public class CartouchePlugin internal constructor(godot: Godot, private val thre
             scope,
             { size -> runOnRenderThread { emitSignal(SECOND_SCREEN_SIGNAL, jsonOf(Sent.SecondSurface(size))) } },
         ) { touches -> runOnRenderThread { emitSignal(SECOND_SCREEN_TOUCH_SIGNAL, jsonOf(Sent.Touches(touches))) } }
-
-    /** Whether Godot draws for the second screen ([useSecondScreen]); it is shown only while Cartouche is on screen. */
-    @Volatile private var secondScreenUsed = false
-
-    /** Whether the settings let it be used ([Setting.LOWER_SCREEN]), as last read or saved. Main thread only. */
-    private var secondScreenAllowed = false
-
-    /** The second screen let go a moment after Cartouche left the screen ([onMainPause]), unless it is back by then. */
-    private var lettingGo: Option<Job> = None
 
     private val serverBridge =
         ServerBridge(
@@ -245,13 +235,7 @@ public class CartouchePlugin internal constructor(godot: Godot, private val thre
         // Made by the first call that needs art, off the main thread: making it reads and deletes files.
         if (artService.isInitialized()) art.start()
         batteryWatch.follow(context)
-        lettingGo.onSome { it.cancel() }
-        lettingGo = None
-        secondScreen.returned()
-        // Stopped meanwhile (cleared from the recent apps), Cartouche finds the device's home on its second screen again.
-        activity.toOption().onSome { owner -> SecondScreen.lower(owner).onSome { SecondHome.keep(owner, it) } }
-        secondScreen.watch(context) { showSecondScreen() }
-        showSecondScreen()
+        activity.toOption().onSome(secondScreen::resumed)
         // Once the catalog is loaded: the server's consoles and the emulators' saves are told apart by it. A cold start
         // comes back from loadCatalog.
         val loaded =
@@ -274,17 +258,13 @@ public class CartouchePlugin internal constructor(godot: Godot, private val thre
         serverBridge.saves.close()
         if (artService.isInitialized()) art.stop()
         batteryWatch.stop(context)
-        secondScreen.unwatch()
-        // Home pressed with Cartouche as the home app pauses it only a moment: the second screen would flash the
-        // device's own. What covers it as a game started stays: Cartouche's last frame, or black until its emulator
-        // draws there.
-        lettingGo = Some(scope.launch(Dispatchers.Main) { delay(LET_GO_AFTER).also { secondScreen.away() } })
+        secondScreen.paused()
     }
 
     override fun onMainDestroy() {
         serverBridge.stop()
         curtain.lower()
-        secondScreen.hide()
+        secondScreen.destroyed()
         if (artService.isInitialized()) art.close()
         scope.cancel()
     }
@@ -393,17 +373,13 @@ public class CartouchePlugin internal constructor(godot: Godot, private val thre
     @UsedByGodot
     public fun battery(): String = jsonOf(BatteryState.now(context).sent())
 
-    /** Shows the second screen of a dual-screen device, or hides it; [SECOND_SCREEN_SIGNAL] tells when it can be drawn on. */
+    /**
+     * Shows the second screen of a dual-screen device, or hides it, as Godot decides from the settings;
+     * [SECOND_SCREEN_SIGNAL] tells when it can be drawn on.
+     */
     @UsedByGodot
     public fun useSecondScreen(used: Boolean) {
-        secondScreenUsed = used
-        scope.launch(threads.library) {
-            val allowed = storedSettings.get().lowerScreen
-            withContext(Dispatchers.Main) {
-                secondScreenAllowed = allowed
-                showSecondScreen()
-            }
-        }
+        scope.launch(Dispatchers.Main) { secondScreen.use(used) }
     }
 
     /** Whether the device has a second screen of its own ([SecondScreen.hasLower]), used or not. */
@@ -413,11 +389,6 @@ public class CartouchePlugin internal constructor(godot: Godot, private val thre
     /** Draws [pixels], RGBA of [width] × [height], on the second screen once it is shown. */
     @UsedByGodot
     public fun drawSecondScreen(pixels: ByteArray, width: Int, height: Int): Unit = secondScreen.draw(pixels, width, height)
-
-    private fun showSecondScreen() {
-        val shownOn = activity.toOption().filter { secondScreenUsed && secondScreenAllowed && resumed }
-        shownOn.fold(secondScreen::hide, secondScreen::show)
-    }
 
     /** The buttons and axes of the controller Godot knows as [guid], in the controller database's words ([Pads]). */
     @UsedByGodot
@@ -589,12 +560,6 @@ public class CartouchePlugin internal constructor(godot: Godot, private val thre
         val after = Setting.change(before, key, value).mapLeft { invalid(it.detail) }.bind()
         storedSettings.set(after).mapLeft { it.failed }.bind()
         trace("settings") { "$key=$value" }
-        if (after.lowerScreen != before.lowerScreen) {
-            onMain {
-                secondScreenAllowed = after.lowerScreen
-                showSecondScreen()
-            }
-        }
         art.preferredRegionChanged(before.preferredRegion, after.preferredRegion)
         Payload.NONE
     }
@@ -905,9 +870,8 @@ public class CartouchePlugin internal constructor(godot: Godot, private val thre
                 // The user left Cartouche meanwhile (Home): the game would start behind their back.
                 if (resumed) {
                     val time = reference.curtainTimes.timeFor(emulator)
-                    if (secondScreenUsed && secondScreenAllowed && curtain.isAllowed) {
-                        secondScreen.cover(context, choice.game.platform !in DRAWN_ON_LOWER_SCREEN, time)
-                    }
+                    val twoScreens = catalog.platform(choice.game.platform).isSome { it.profile.twoScreens }
+                    if (curtain.isAllowed) secondScreen.beforeLaunch(context, twoScreens, time)
                     deadline
                         .startInTime(asked) {
                             curtain.over(time) { launcher.startGame(act, intent, beside) }
@@ -1137,12 +1101,6 @@ public class CartouchePlugin internal constructor(godot: Godot, private val thre
         const val REQUEST_WRITE_FOLDER = 0xCA29
 
         const val REQUEST_SAVE_FOLDER = 0xCA2A
-
-        /** How long the second screen waits once Cartouche left the screen before it is let go ([onMainPause]). */
-        val LET_GO_AFTER: Duration = 500.milliseconds
-
-        /** The consoles of two screens, whose emulators draw on a dual-screen device's lower one. */
-        val DRAWN_ON_LOWER_SCREEN = setOf(PlatformId("nds"), PlatformId("3ds"))
 
         /** How long a launch waits for its game's save to be made ready: past it, the game starts with the one here. */
         val SAVE_WAIT: Duration = 2.seconds

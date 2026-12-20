@@ -73,7 +73,7 @@ func open(windowed := true) -> void:
 		add_child(_sender)
 		Android.second_screen_changed.connect(_resize)
 		Android.second_screen_touched.connect(_touched)
-		Android.use_second_screen(true)
+		# Used once the settings are read ([method allow]).
 		return
 	var size := _desktop_size()
 	_fit(size, DisplayServer.screen_get_dpi())
@@ -112,11 +112,12 @@ func is_available() -> bool:
 	return Android.has_second_screen() if Android.is_available() else viewport != null
 
 
-## Uses the lower screen or no more, as the settings were changed: on a device the plugin follows them itself.
+## Uses the lower screen or no more, as the settings have it, read or changed: on a device the plugin shows it or lets
+## it go, on a desktop its window opens or closes.
 func allow(allowed: bool) -> void:
 	if Android.is_available():
-		return
-	if allowed and not viewport:
+		Android.use_second_screen(allowed)
+	elif allowed and not viewport:
 		open()
 	elif not allowed:
 		close()

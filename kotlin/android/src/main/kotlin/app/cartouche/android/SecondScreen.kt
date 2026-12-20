@@ -40,13 +40,24 @@ import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** What covers the lower display as a game starts ([SecondScreen.cover]), while its emulator starts. */
+internal sealed interface Cover {
+    /** Cartouche's last frame, until it is back: the game draws on the main display alone. */
+    data object LastFrame : Cover
+
+    /** Black for [time], while the game's emulator starts drawing on the lower display too. */
+    data class Black(val time: Duration) : Cover
+}
 
 /**
  * The lower display of a dual-screen handheld, such as the AYN Thor's. Godot has one window, on the main display: this
  * one is a presentation holding a surface, and each frame Godot renders for it is copied onto it ([draw]). A touch on it
  * gives its display the focus, so it hands the controller's presses on to Godot's activity. [changed] tells the surface's
  * size and its display's density, or none once it is gone; [touched] the fingers that changed on it ([touchesOf]). While a
- * game starts, its display can be covered ([cover]). Main thread only, but [draw].
+ * game starts, its display can be covered ([cover]). Shown while Godot draws for it ([use]) and Cartouche is on the
+ * screen ([resumed], [paused]). Main thread only, but [draw].
  */
 internal class SecondScreen(
     private val scope: CoroutineScope,
@@ -57,10 +68,17 @@ internal class SecondScreen(
 
     private var shown: Option<Presentation> = None
 
-    // What covers the display while a game is played ([cover]): its window, its picture to free, and its number.
-    private class Cover(val manager: WindowManager, val view: View, val image: Option<Bitmap>, val number: Int)
+    // Whether Godot draws for it ([use]), and the activity on the screen ([resumed]), none once it left ([paused]).
+    private var used = false
+    private var front: Option<Activity> = None
 
-    private var covered: Option<Cover> = None
+    // Let go a moment after Cartouche left the screen ([paused]), unless it is back by then.
+    private var lettingGo: Option<Job> = None
+
+    // What covers the display while a game is played ([cover]): its window, its picture to free, and its number.
+    private class Covering(val manager: WindowManager, val view: View, val image: Option<Bitmap>, val number: Int)
+
+    private var covered: Option<Covering> = None
     private var covers = 0
 
     // The timer taking a black cover away.
@@ -92,6 +110,54 @@ internal class SecondScreen(
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var drawn = 0
     private var drawingNanos = 0L
+
+    /** Godot draws for the lower screen, or no more: as the settings have it. */
+    fun use(used: Boolean) {
+        this.used = used
+        showAsUsed()
+    }
+
+    /**
+     * Cartouche is on the screen, in [activity]: the lower screen is shown again if used, and whenever a display comes or
+     * goes; the cover up since a game started goes with its first frame ([returned]).
+     */
+    fun resumed(activity: Activity) {
+        front = Some(activity)
+        lettingGo.onSome { it.cancel() }
+        lettingGo = None
+        returned()
+        // Stopped meanwhile (cleared from the recent apps), Cartouche finds the device's home on its second screen again.
+        lower(activity).onSome { SecondHome.keep(activity, it) }
+        watch(activity) { showAsUsed() }
+        showAsUsed()
+    }
+
+    /**
+     * Cartouche left the screen. Home pressed with Cartouche as the home app pauses it only a moment: the lower screen
+     * would flash the device's own. What covers it as a game started stays: Cartouche's last frame, or black until its
+     * emulator draws there.
+     */
+    fun paused() {
+        front = None
+        unwatch()
+        lettingGo = Some(scope.launch(Dispatchers.Main) { delay(LET_GO_AFTER).also { away() } })
+    }
+
+    fun destroyed() {
+        lettingGo.onSome { it.cancel() }
+        lettingGo = None
+        unwatch()
+        hide()
+    }
+
+    /** A game of a console of [twoScreens] or one is starting, its emulator ready in [time]: the lower display covered. */
+    fun beforeLaunch(context: Context, twoScreens: Boolean, time: Duration) {
+        if (used) cover(context, if (twoScreens) Cover.Black(time) else Cover.LastFrame)
+    }
+
+    private fun showAsUsed() {
+        front.filter { used }.fold(::hide, ::show)
+    }
 
     /** Shows the lower screen on the device's own second screen; lets it go while there is none, or a TV is plugged in. */
     fun show(activity: Activity) {
@@ -160,18 +226,17 @@ internal class SecondScreen(
     }
 
     /**
-     * Covers the lower display as a game starts: with Cartouche's last frame ([still]) until it is back, else black for
-     * [time], while the game's emulator starts drawing there. Takes no focus; needs "display over other apps".
+     * Covers the lower display as a game starts, as [cover] says; [Cover.LastFrame] is black too until Cartouche is back
+     * when no frame was drawn yet. Takes no focus; needs "display over other apps".
      */
-    fun cover(context: Context, still: Boolean, time: Duration) {
-        lower(context).onSome { cover(context, it, still, time) }
+    fun cover(context: Context, cover: Cover) {
+        lower(context).onSome { cover(context, it, cover) }
     }
 
     /** [cover], over [display]. */
-    fun cover(context: Context, display: Display, still: Boolean, time: Duration) {
+    fun cover(context: Context, display: Display, cover: Cover) {
         leave()
-        val frame = last.get().filter { still }
-        if (still && frame.isNone()) return
+        val frame = last.get().filter { cover is Cover.LastFrame }
         try {
             val window = context.createDisplayContext(display).createWindowContext(LayoutParams.TYPE_APPLICATION_OVERLAY, null)
             window.getSystemService(WindowManager::class.java).toOption().onSome { manager ->
@@ -190,9 +255,17 @@ internal class SecondScreen(
                     }
                 manager.addView(view, coverLayout())
                 covers += 1
-                covered = Some(Cover(manager, view, image, covers))
-                if (!still) uncovering = Some(scope.launch(Dispatchers.Main) { delay(time).also { leave() } })
-                trace("second screen") { if (still) "its last frame over the game" else "black for ${time.inWholeMilliseconds} ms" }
+                covered = Some(Covering(manager, view, image, covers))
+                when (cover) {
+                    is Cover.Black -> {
+                        uncovering = Some(scope.launch(Dispatchers.Main) { delay(cover.time).also { leave() } })
+                        trace("second screen") { "black for ${cover.time.inWholeMilliseconds} ms" }
+                    }
+                    Cover.LastFrame ->
+                        trace("second screen") {
+                            if (image.isSome()) "its last frame over the game" else "black over the game, no frame drawn yet"
+                        }
+                }
             }
         } catch (e: RuntimeException) {
             trace("second screen") { "not covered: $e" }
@@ -299,6 +372,9 @@ internal class SecondScreen(
 
     companion object {
         private const val TRACED_EVERY = 120
+
+        /** How long the lower screen waits once Cartouche left the screen before it is let go ([paused]). */
+        val LET_GO_AFTER: Duration = 500.milliseconds
 
         // Display.TYPE_INTERNAL: a display built into the device.
         private const val TYPE_INTERNAL = 1

@@ -140,6 +140,11 @@ class CatalogTest {
     }
 
     @Test
+    fun `only the DS and the 3DS draw their games on both screens of a dual-screen device`() {
+        shippedCatalog.platforms.filter { it.profile.twoScreens }.map { it.id.value }.toSet() shouldBe setOf("nds", "3ds")
+    }
+
+    @Test
     fun `a player's emulator name leaves out the platform the definitions put first`() {
         val names = shippedCatalog.platform(PlatformId("ps2")).shouldBeSome().players.map { it.emulatorName }
         names shouldContain "ARMSX2 (Refresh/GitHub)"

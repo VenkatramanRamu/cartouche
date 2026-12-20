@@ -84,6 +84,7 @@ One entry of `app/data/platforms/profiles.json`, keyed by the platform's `unique
 | `art` | what its scans show: `disc`, or `cartridge_front` with each cartridge's shape and label crop (`ArtKind.kt`). Without it no label is looked for; needed once a console of it plays |
 | `scansBySerial` | optional: a site naming disc scans after a game's serial, and the serials' pattern (`SerialScans.kt`) |
 | `players` | optional: by player `uniqueId`, the `name` shown and the file `extensions` it opens, in place of the definition's (`PlayerFix`). Only what a device test proved: launch each format, archives included |
+| `twoScreens` | optional: `true` for a console of two screens (the DS, the 3DS), whose emulators draw on a dual-screen device's lower screen too: it is left black for them as a game starts, not covered with Cartouche's last frame |
 
 ### Each file format
 

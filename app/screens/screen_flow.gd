@@ -106,6 +106,8 @@ func run(settings: AndroidServices.SettingsAnswer) -> void:
 	arrived = false
 	_stored = settings
 	Sounds.level = settings.sound_level
+	if SecondScreen.is_available():
+		SecondScreen.allow(settings.lower_screen)
 	# Before the welcome: every text drawn from here on is in the language the user chose.
 	Locale.apply(settings.language)
 	if settings.first_launch and welcome_waits:
