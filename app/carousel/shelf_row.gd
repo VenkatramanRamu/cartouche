@@ -77,6 +77,7 @@ var _downloads: Dictionary[String, float] = {}
 ## A game other than the selected one, drawn at random as the row shows its games and once it is selected, -1 with
 ## fewer than two (see [method read_pick]).
 var _pick := -1
+var _screen_follow: ScreenFollow
 
 
 ## Stops a row between steps at its selected position before another screen opens.
@@ -85,19 +86,8 @@ func settle() -> void:
 	arrange()
 
 
-# The screen it is on, which can change: on a dual-screen device the row goes to the lower one.
-func _enter_tree() -> void:
-	get_viewport().size_changed.connect(_follow_screen)
-	# Once its children are in the tree too.
-	if is_node_ready():
-		_follow_screen.call_deferred()
-
-
-func _exit_tree() -> void:
-	get_viewport().size_changed.disconnect(_follow_screen)
-
-
 func _ready() -> void:
+	_screen_follow = ScreenFollow.new(self, _follow_screen)
 	_fit_width()
 	add_to_group(Resting.PACED)
 	# Nothing moves before a shelf is shown.
@@ -578,9 +568,6 @@ func drawn(wanted: Callable) -> Array[Drawn]:
 
 
 func _follow_screen() -> void:
-	# Called late after a move, it may have left the tree again.
-	if not is_inside_tree():
-		return
 	_fit_width()
 	if not _games.is_empty():
 		arrange()

@@ -62,6 +62,7 @@ var _frame := Frame.new()
 ## How many slots from the centre tiles show: [constant HIDDEN_BEYOND] on the 4:3 frame, more on a wider screen.
 var _reach := HIDDEN_BEYOND
 
+var _screen_follow: ScreenFollow
 @onready var _stage: Control = $Stage
 @onready var _pool: TextureRect = $Stage/Pool
 @onready var _cloth: CanvasGroup = $Stage/Cloth
@@ -151,18 +152,6 @@ static func pop_scale(seconds: float) -> float:
 	return _POP_KEYS[-1].y
 
 
-# The screen it is on, which can change: on a dual-screen device the rail goes to the lower one.
-func _enter_tree() -> void:
-	get_viewport().size_changed.connect(_fit_width)
-	# Once its children are in the tree too.
-	if is_node_ready():
-		_fit_width.call_deferred()
-
-
-func _exit_tree() -> void:
-	get_viewport().size_changed.disconnect(_fit_width)
-
-
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -175,6 +164,7 @@ func _ready() -> void:
 	set_process(false)
 	_apply_sink()
 	_apply_ground()
+	_screen_follow = ScreenFollow.new(self, _fit_width)
 	_fit_width()
 
 
@@ -311,9 +301,6 @@ func _place() -> void:
 ## The tiles reach as far as the screen's width lets them, and the fade toward the edges goes with them; a strip shows
 ## whole, its fade past its end tiles; a ring that turns into a strip (or back) stands on its console.
 func _fit_width() -> void:
-	# Called late after a move, it may have left the tree again.
-	if not is_inside_tree():
-		return
 	var spare := ScreenLayout.at(get_viewport()).spare_width() / 2.0
 	var was_strip := is_strip(_folders.size(), _reach)
 	_reach = HIDDEN_BEYOND + spare / PITCH
