@@ -107,11 +107,6 @@ var _shelf := 0
 var _screen := Screen.CONSOLES
 var _console_arrival: ConsoleArrival
 var _positions: Dictionary[String, int] = {}
-## On a dual-screen device, a game put in to come down into its games under the boxes: its console, and the games that
-## console had before, the one it has after being it.
-var _arriving := false
-var _arriving_to := ""
-var _arriving_from := PackedStringArray()
 var _platforms: Dictionary[String, AndroidServices.Platform] = {}
 var _shelf_models: Dictionary[String, Dictionary] = {}
 var _appearance: Appearance
@@ -235,7 +230,7 @@ var _heading_up := false
 @onready var _loot := ConsoleLoot.new()
 ## What a dual-screen device's lower screen shows while it does: the games and the consoles are picked there, the
 ## server's boxes on the main screen.
-@onready var _lower := ScreenShare.new([_row, _pill, _games_hints, _search, _dots, _rail, _console_hints,
+@onready var _two_screens := TwoScreens.new([_row, _pill, _games_hints, _search, _dots, _rail, _console_hints,
 	_server_consoles] as Array[Node])
 
 
@@ -252,8 +247,6 @@ func _exit_tree() -> void:
 	# The scene's room is shared with the next carousel (a reload).
 	get_viewport().disable_3d = false
 	_room.environment.background_mode = Environment.BG_CANVAS
-	# Its parts on the lower screen are its own, though out of its tree: gone with it, at once.
-	_lower.free_shared()
 
 
 func _ready() -> void:
@@ -411,10 +404,10 @@ func _ready() -> void:
 	_touch.shelf_left.connect(_leave_shelf)
 	_touch.added.connect(_add_from_server)
 	_boxes.camera = _camera
-	SecondScreen.shown_changed.connect(_share_screens)
-	SecondScreen.touched.connect(_touch_lower)
-	if SecondScreen.is_shown():
-		_share_screens(true)
+	_two_screens.camera = _camera
+	_two_screens.moved.connect(_screens_moved)
+	_two_screens.touched.connect(_touch_lower)
+	add_child(_two_screens)
 	_boxes.selection_changed.connect(_show_box_title)
 	_boxes.scans_wanted.connect(android.server_art)
 	android.server_art_found.connect(_keep_server_art)
@@ -593,7 +586,7 @@ func _process(delta: float) -> void:
 			_game_close_up.look(looking, stick.x, delta)
 	# Read as the row rests, not as it passes games nor at each letter of a search.
 	# Under the boxes on a dual-screen device's lower screen, the games are moved through as on their own screen.
-	var apart_under := _screen == Screen.SHELF and _lower.is_shared() and not _row.is_settling()
+	var apart_under := _screen == Screen.SHELF and _two_screens.is_shared() and not _row.is_settling()
 	var resting := (taken & CarouselState.Take.PICK) != 0 or apart_under
 	if resting and not _row_resting:
 		_row.read_pick()
@@ -605,8 +598,8 @@ func _process(delta: float) -> void:
 	if _can(CarouselState.Take.LIBRARY) and not _properties.awaits_answer():
 		_take_library()
 	# On a dual-screen device the games show under the boxes: a game put in comes down into them once read.
-	if _arriving and _screen == Screen.SHELF and _lower.is_shared() and not _put_in.is_busy() \
-			and _new_games.has_library() and not _properties.awaits_answer():
+	if _drop.waits() and _screen == Screen.SHELF and not _put_in.is_busy() and _new_games.has_library() \
+			and not _properties.awaits_answer():
 		_take_arrival()
 	_follow_middle()
 	_follow_box()
@@ -727,8 +720,7 @@ func _gui_input(event: InputEvent) -> void:
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
 		return
 	accept_event()
-	var now: int = clock.call()
-	_touch.read(event, now, _screen, _touchable(), _selected_on(get_viewport()), get_viewport())
+	_read_touch(event, get_viewport())
 
 
 ## The screen shown, or the one the animation goes to.
@@ -849,16 +841,9 @@ func _take_arrival() -> void:
 	# Written again since: the library as it now stands is asked for, and comes back here.
 	if not library:
 		return
-	var arrived := ""
-	for shelf in library.shelves:
-		if shelf.platform_id == _arriving_to:
-			for game in shelf.games:
-				if game.id not in _arriving_from:
-					arrived = game.id
-	# A library read for something else may come first: the game is waited for until one holds it.
-	_arriving = arrived.is_empty()
 	# Another console's games may show by now, switched to meanwhile: the game falls only among its own.
-	var here := _shelves[_shelf].platform_id == _arriving_to
+	var here := _drop.falls_in(_shelves[_shelf].platform_id)
+	var arrived := _drop.arrived_in(library)
 	_refresh_library(library, arrived if here else "")
 	_climb.keep()
 	if arrived and here:
@@ -926,40 +911,29 @@ func _lay_out() -> void:
 		Vector2(CarouselLayout.FRAME.x / 2.0, _CONSOLE_Y + _CONSOLES_LOWER_PX - ConsoleRow.RAISE_PX))
 
 
-## While a dual-screen device's lower screen shows, the games, their title and their hints, and the consoles' rail are
-## there, its camera standing where the carousel's does; the consoles stay on the main one. Otherwise they are here.
-func _share_screens(shared: bool) -> void:
-	if shared == _lower.is_shared():
-		return
-	if shared:
-		_lower.share(SecondScreen.stage)
-		SecondScreen.viewport.size_changed.connect(_lay_out_lower)
-		_lay_out_lower()
-	else:
-		SecondScreen.viewport.size_changed.disconnect(_lay_out_lower)
-		_lower.take_back()
-		_arriving = false
+## The games and their parts went to the other screen: what stands with them stands again, and a game put in is no
+## longer waited for under the boxes once they are back.
+func _screens_moved() -> void:
+	if not _two_screens.is_shared():
+		_drop.forget()
 	_console_title.keep_hints()
 	_sequence.stand_again()
 	if _on_boxes():
 		_climb.keep()
-	Diagnostics.trace("carousel", "the games %s" % ("on the lower screen" if shared else "here"))
 
 
-## The games, the consoles' rail and the server's consoles are touched on the lower screen, where they are.
-func _touch_lower(event: InputEvent) -> void:
+## On the lower screen, the games, the consoles' rail and the server's consoles, where they are.
+func _touch_lower(event: InputEvent, seen_on: Viewport) -> void:
 	# Out of the main window, which is all [Resting] watches.
 	_resting.wake()
 	if _screen in [Screen.GAMES, Screen.CONSOLES, Screen.SHELF, Screen.SERVER]:
-		var now: int = clock.call()
-		_touch.read(event, now, _screen, _touchable(), _selected_on(SecondScreen.viewport), SecondScreen.viewport)
+		_read_touch(event, seen_on)
 
 
-func _lay_out_lower() -> void:
-	SecondScreen.camera.global_transform = _camera.global_transform
-	# What the games' places read their size from: aimed, a camera keeps its field of view but draws a frustum.
-	SecondScreen.camera.fov = _camera.fov
-	StageLens.aim(SecondScreen.camera, _camera.fov, ScreenLayout.at(SecondScreen.viewport))
+## A touch read for what is drawn on the screen it came on, [param seen_on].
+func _read_touch(event: InputEvent, seen_on: Viewport) -> void:
+	var now: int = clock.call()
+	_touch.read(event, now, _screen, _touchable(), _selected_on(seen_on), seen_on)
 
 
 ## Forgets the finger, as if lifted: a screen changing under it leaves nothing pending.
@@ -1854,10 +1828,8 @@ func _put_in_game(game: AndroidServices.ServerGame) -> void:
 		look.platform_name = platform.name
 		model.draw_label(game.title, look)
 	android.put_in_games([game])
-	if _lower.is_shared():
-		_arriving = true
-		_arriving_to = game.platform_id
-		_arriving_from = PackedStringArray(_shelves[_shelf].games.map(func(had: AndroidServices.Game) -> String: return had.id))
+	if _two_screens.is_shared():
+		_drop.expect(game.platform_id, _shelves[_shelf].games)
 	await _put_in.play(model, platform.medium)
 
 
@@ -1886,9 +1858,9 @@ func _tell(fetch: AndroidServices.ServerFetch) -> void:
 ## Down to the games once the boxes have gone up out of sight; the shelf lets go of its pictures.
 func _leave_shelf() -> void:
 	Sounds.play(SoundEffects.Cue.BACK)
-	_arriving = false
+	_drop.forget()
 	# Moved through under the boxes, the games keep the one left in the middle.
-	if _lower.is_shared():
+	if _two_screens.is_shared():
 		_remember()
 	_boxes.freeze()
 	# A game put in comes down with its row, not after it; a library without the shelf's console waits for the games.

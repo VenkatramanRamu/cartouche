@@ -224,9 +224,11 @@ func test_under_the_boxes_the_games_are_touched_on_the_lower_screen_the_one_in_t
 
 func test_a_game_put_in_from_the_boxes_falls_into_its_games_on_the_lower_screen() -> void:
 	var carousel := await _on_shelf()
-	var arrived := _put_in_first(carousel, carousel._shelves[carousel._shelf])
+	var had := carousel._shelves[carousel._shelf].games.map(func(game: AndroidServices.Game) -> String: return game.id)
+	await _put_in(carousel)
 	await Fixtures.wait(self, func() -> bool: return carousel._drop.is_busy())
-	assert_str(carousel._row.selected_game().id).is_equal(arrived)
+	var arrived := carousel._row.selected_game().id
+	assert_array(had).not_contains([arrived])
 	assert_float(carousel._row.standing().lift).is_greater(0.0)
 	# The row stays as it is while it falls.
 	await _lower_tap(carousel._selected_point() + BESIDE)
@@ -238,11 +240,18 @@ func test_a_game_put_in_from_the_boxes_falls_into_its_games_on_the_lower_screen(
 
 func test_a_game_put_in_for_another_console_than_the_one_shown_now_does_not_fall_among_these_games() -> void:
 	var carousel := await _on_shelf()
+	var device: Fixtures.NewDevice = carousel.android
+	# The console read again only once the other console's boxes show.
+	device.answers[Fixtures.Request.REFRESH_PLATFORM] = Fixtures.Answer.HELD
+	await _put_in(carousel)
+	await Fixtures.wait(self, func() -> bool: return not carousel._put_in.is_busy())
+	await Fixtures.trigger(self, JOY_AXIS_TRIGGER_RIGHT)
+	await Fixtures.wait(self, func() -> bool:
+		return carousel._shelves[carousel._shelf].platform_id != "ps2" and not carousel._climb.is_moving())
 	var shown := carousel._row.selected_game().id
-	var other: AndroidServices.Shelf = carousel._screens.library.shelves.filter(
-		func(shelf: AndroidServices.Shelf) -> bool: return shelf.platform_id != carousel._shelves[carousel._shelf].platform_id)[0]
-	_put_in_first(carousel, other)
-	await Fixtures.wait(self, func() -> bool: return not carousel._arriving)
+	device.answers.erase(Fixtures.Request.REFRESH_PLATFORM)
+	device.released.emit()
+	await Fixtures.wait(self, func() -> bool: return not carousel._drop.waits())
 	assert_bool(carousel._drop.is_busy()).is_false()
 	assert_str(carousel._row.selected_game().id).is_equal(shown)
 
@@ -259,14 +268,15 @@ func test_on_one_screen_the_boxes_leave_the_console_where_it_stands() -> void:
 	assert_float(carousel._consoles.position.y).is_equal_approx(carousel._consoles.home.origin.y, 0.0001)
 
 
-## As if [param shelf]'s first game had just been put in from the boxes, read in its console since: returns its id.
-func _put_in_first(carousel: Carousel, shelf: AndroidServices.Shelf) -> String:
-	carousel._arriving = true
-	carousel._arriving_to = shelf.platform_id
-	carousel._arriving_from = PackedStringArray(shelf.games.slice(1).map(
-		func(had: AndroidServices.Game) -> String: return had.id))
-	carousel._new_games._library = carousel._screens.library
-	return shelf.games[0].id
+## The PS2's downloaded game put in from its box, as A does.
+func _put_in(carousel: Carousel) -> void:
+	var boxes := carousel._boxes
+	while boxes.selected_game().title != "Étoile Racer 3":
+		boxes.step(1)
+		await Fixtures.wait(self, func() -> bool: return not boxes.is_settling())
+	# Its file renamed, the console's next read finds one more game.
+	(carousel.android as Fixtures.NewDevice).consoles["ps2"] += 1
+	await Fixtures.joypad(self, JOY_BUTTON_A)
 
 
 func test_on_the_games_screen_the_console_stands_on_the_main_screen_as_chosen_and_behind_as_before_once_alone() -> void:
