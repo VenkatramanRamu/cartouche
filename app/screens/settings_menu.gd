@@ -55,8 +55,9 @@ const ROWS: Dictionary[StringName, Dictionary] = {
 	&"server": {&"label": "RomM server", &"kind": Kind.CHOICE_BELOW},
 	&"credits": {&"label": "Credits", &"kind": Kind.CHOICE},
 }
-## How the console over the games stands on a dual-screen device, by its setting's value.
-const CONSOLE_POSES: Dictionary[StringName, String] = {
+## What the settings call each way the console over the games stands on a dual-screen device, offered as the plugin
+## lists them (`ConsolePose`).
+const _POSE_NAMES: Dictionary[StringName, String] = {
 	&"angled_open": "Angled, ready for the disc",
 	&"angled_closed": "Angled, closed",
 	&"ready": "Facing you, ready for the disc",
@@ -515,7 +516,7 @@ func show_choices(region: String, language: String, after_download: StringName) 
 
 ## How the settings name the console's [param pose] over the games.
 static func pose_name(pose: String) -> String:
-	var named: String = CONSOLE_POSES.get(StringName(pose), pose)
+	var named: String = _POSE_NAMES.get(StringName(pose), pose)
 	return TranslationServer.translate(named)
 
 

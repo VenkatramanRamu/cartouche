@@ -208,7 +208,7 @@ func test_with_a_lower_screen_the_console_s_pose_over_the_games_is_offered_and_k
 	var carousel := await _press_line(device, "ConsolePose")
 	assert_bool(await Fixtures.on(self, carousel, "ConsolePose")).is_true()
 	assert_array(_card_texts(carousel.get_node("%Screens/ConsolePose") as CardChoiceScreen)).is_equal(
-		PackedStringArray(SettingsMenu.CONSOLE_POSES.values()))
+		PackedStringArray(["Angled, ready for the disc", "Angled, closed", "Facing you, ready for the disc"]))
 	await Fixtures.action(self, &"ui_down")
 	await Fixtures.joypad(self, JOY_BUTTON_A)
 	var menu: SettingsMenu = carousel.get_node("%Screens/Settings")

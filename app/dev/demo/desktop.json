@@ -1077,9 +1077,9 @@
             "put_in"
         ],
         "console_poses": [
-            "ready",
             "angled_open",
-            "angled_closed"
+            "angled_closed",
+            "ready"
         ]
     },
     "refresh_answer": {

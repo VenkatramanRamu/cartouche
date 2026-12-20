@@ -417,7 +417,7 @@ func _choose_language() -> void:
 func _choose_console_pose() -> void:
 	_console_pose_screen.can_go_back = true
 	var pose: String = await _present(_console_pose_screen, CardChoiceScreen.Offer.new(_stored.console_pose,
-		PackedStringArray(SettingsMenu.CONSOLE_POSES.keys()), SettingsMenu.pose_name))
+		_stored.console_poses, SettingsMenu.pose_name))
 	if pose != _stored.console_pose:
 		await _save_held(&"console_pose", pose, func(saved: bool) -> void:
 			if saved:

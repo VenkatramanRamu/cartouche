@@ -29,6 +29,9 @@ const _POSE_EASE_S := 0.4
 ## ([method _cross_screens]), and how far past a screen's edge it is then, in heights of that screen: out of sight, whole.
 const _LEAVE_S := 0.3
 const _BEYOND := 0.5
+## The two poses over the games ([member pose]) that stand apart from the rest: as the launch has it, and closed.
+const _FACING := &"ready"
+const _CLOSED := &"angled_closed"
 
 @export var player: AnimationPlayer
 @export var row: ShelfRow
@@ -293,7 +296,7 @@ func _apart() -> bool:
 ## Over its games on a dual-screen device, the console stands in the [member pose] chosen: placed as on the consoles
 ## screen, and closed there too in [code]angled_closed[/code]; from a launch on, it eases into the launch's own.
 func _hold_pose(time: float) -> void:
-	if not _apart() or pose == &"ready":
+	if not _apart() or pose == _FACING:
 		return
 	var launch := _moment(&"launch", _animation.length)
 	# Crossing the screens, it turns as the game leaves the lower one.
@@ -303,7 +306,7 @@ func _hold_pose(time: float) -> void:
 		return
 	var root := player.get_node(player.root_node)
 	var rest := _moment(&"consoles")
-	for track in _placing_tracks + (_part_tracks if pose == &"angled_closed" else [] as Array[int]):
+	for track in _placing_tracks + (_part_tracks if pose == _CLOSED else [] as Array[int]):
 		var path := _animation.track_get_path(track)
 		var now: Variant = _animation.value_track_interpolate(track, time)
 		var there: Variant = _animation.value_track_interpolate(track, rest)

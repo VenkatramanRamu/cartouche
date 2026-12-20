@@ -132,19 +132,20 @@ public enum class AfterDownload {
 }
 
 /**
- * How a dual-screen device's main screen shows the console over its games, on the other: as the launch has it, ready
- * for the disc; turned as on the consoles screen, open; or turned so, closed until a game goes in.
+ * How a dual-screen device's main screen shows the console over its games, on the other: turned as on the consoles
+ * screen, open; turned so, closed until a game goes in; or as the launch has it, ready for the disc. Offered in this
+ * order.
  */
 @Serializable
 public enum class ConsolePose {
-    @SerialName("ready")
-    READY,
-
     @SerialName("angled_open")
     ANGLED_OPEN,
 
     @SerialName("angled_closed")
     ANGLED_CLOSED,
+
+    @SerialName("ready")
+    READY,
 }
 
 /**

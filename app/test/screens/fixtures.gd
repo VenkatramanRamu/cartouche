@@ -570,7 +570,8 @@ class NewDevice extends CarouselFixtures.Scripted:
 		var answer := {"ok": true, "first_launch": first_launch, "games_float": games_float, "pixel_veil": pixel_veil,
 			"games_in_line": games_in_line, "preferred_regions": preferred_regions, "languages": languages,
 			"notifications": notifications, "after_download": after_download,
-			"console_pose": console_pose, "lower_screen": lower_screen}
+			"console_pose": console_pose, "lower_screen": lower_screen,
+			"console_poses": PackedStringArray(["angled_open", "angled_closed", "ready"])}
 		if button_style:
 			answer["button_style"] = button_style
 		if preferred_region:
