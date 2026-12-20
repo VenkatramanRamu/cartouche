@@ -247,6 +247,7 @@ func _exit_tree() -> void:
 	# The scene's room is shared with the next carousel (a reload).
 	get_viewport().disable_3d = false
 	_room.environment.background_mode = Environment.BG_CANVAS
+	_two_screens.free_shared()
 
 
 func _ready() -> void:

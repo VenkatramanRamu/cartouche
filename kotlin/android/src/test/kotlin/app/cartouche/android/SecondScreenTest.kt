@@ -93,13 +93,8 @@ class SecondScreenTest {
         screen.cover(context, lower, Cover.Black(1500.milliseconds))
         screen.leave()
         screen.isCovered shouldBe false
-        // No frame drawn yet: black until Cartouche is back, whatever the time.
+        // No frame drawn yet: nothing to leave over the display.
         screen.cover(context, lower, Cover.LastFrame)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofHours(2))
-        screen.isCovered shouldBe true
-        screen.returned()
-        screen.afterFrame()
-        shadowOf(Looper.getMainLooper()).idle()
         screen.isCovered shouldBe false
     }
 

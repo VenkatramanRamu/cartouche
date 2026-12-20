@@ -26,13 +26,14 @@ func _ready() -> void:
 		_follow(true)
 
 
-func _exit_tree() -> void:
-	# Its parts on the lower screen are the carousel's own, though out of its tree: gone with it, at once.
-	_share.free_shared()
-
-
 func is_shared() -> bool:
 	return _share.is_shared()
+
+
+## Frees the parts still on the lower screen, the carousel's own though out of its tree: at once, as it leaves, once
+## its other children are done with them.
+func free_shared() -> void:
+	_share.free_shared()
 
 
 func _follow(shown: bool) -> void:

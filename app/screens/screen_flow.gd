@@ -106,7 +106,9 @@ func run(settings: AndroidServices.SettingsAnswer) -> void:
 	arrived = false
 	_stored = settings
 	Sounds.level = settings.sound_level
-	if SecondScreen.is_available():
+	# On a desktop, only once opened: no window of its own otherwise. A device's plugin is told even without one, which
+	# may come later.
+	if Android.is_available() or SecondScreen.is_available():
 		SecondScreen.allow(settings.lower_screen)
 	# Before the welcome: every text drawn from here on is in the language the user chose.
 	Locale.apply(settings.language)

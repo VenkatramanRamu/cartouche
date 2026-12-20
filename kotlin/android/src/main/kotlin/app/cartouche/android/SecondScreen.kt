@@ -226,8 +226,8 @@ internal class SecondScreen(
     }
 
     /**
-     * Covers the lower display as a game starts, as [cover] says; [Cover.LastFrame] is black too until Cartouche is back
-     * when no frame was drawn yet. Takes no focus; needs "display over other apps".
+     * Covers the lower display as a game starts, as [cover] says; with no frame drawn yet, [Cover.LastFrame] leaves the
+     * device's own lower screen. Takes no focus; needs "display over other apps".
      */
     fun cover(context: Context, cover: Cover) {
         lower(context).onSome { cover(context, it, cover) }
@@ -237,6 +237,10 @@ internal class SecondScreen(
     fun cover(context: Context, display: Display, cover: Cover) {
         leave()
         val frame = last.get().filter { cover is Cover.LastFrame }
+        if (cover is Cover.LastFrame && frame.isNone()) {
+            trace("second screen") { "no frame to leave over the game: the device's own shows" }
+            return
+        }
         try {
             val window = context.createDisplayContext(display).createWindowContext(LayoutParams.TYPE_APPLICATION_OVERLAY, null)
             window.getSystemService(WindowManager::class.java).toOption().onSome { manager ->
@@ -261,10 +265,7 @@ internal class SecondScreen(
                         uncovering = Some(scope.launch(Dispatchers.Main) { delay(cover.time).also { leave() } })
                         trace("second screen") { "black for ${cover.time.inWholeMilliseconds} ms" }
                     }
-                    Cover.LastFrame ->
-                        trace("second screen") {
-                            if (image.isSome()) "its last frame over the game" else "black over the game, no frame drawn yet"
-                        }
+                    Cover.LastFrame -> trace("second screen") { "its last frame over the game" }
                 }
             }
         } catch (e: RuntimeException) {
